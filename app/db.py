@@ -67,6 +67,26 @@ CREATE TABLE IF NOT EXISTS rip_logs (
     color       TEXT NOT NULL,
     created_at  TEXT NOT NULL DEFAULT (datetime('now','localtime'))
 );
+
+-- 记工单：工位无电脑，先打印记工单，回来后凭单号补记实织线色。
+CREATE TABLE IF NOT EXISTS tickets (
+    id          INTEGER PRIMARY KEY,
+    code        TEXT NOT NULL UNIQUE,       -- 单号，如 D00001
+    status      TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','void')),
+    created_at  TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+
+-- 领单时各袖片的快照：起始行、待织行（行号+字母）、拆线标记。
+-- piece_id 不挂外键：重置样例会重建 pieces，旧单快照仍保留备查（整单已作废）。
+CREATE TABLE IF NOT EXISTS ticket_pieces (
+    id          INTEGER PRIMARY KEY,
+    ticket_id   INTEGER NOT NULL REFERENCES tickets(id),
+    piece_id    INTEGER NOT NULL,
+    piece_name  TEXT NOT NULL,
+    start_row   INTEGER NOT NULL,           -- 领单时该片的下一行号
+    rows_json   TEXT NOT NULL,              -- JSON: [{row_no, letter}...] 待织行
+    rip_mark    INTEGER NOT NULL DEFAULT 0  -- 领单时该片 rip_logs 最大 id
+);
 """
 
 

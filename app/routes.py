@@ -3,6 +3,7 @@ import json
 
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 
+from . import tickets as ticket_svc
 from .db import get_db
 from .repository import (insert_scheme, latest_scheme, load_active_rows,
                          load_chart, load_palette, load_pieces,
@@ -74,6 +75,7 @@ def index():
         chart=chart, palette=load_palette(db), max_colors=MAX_COLORS,
         pieces=piece_views, trial=trial, adopted=adopted,
         ripped_history=ripped_history, adoption_logs=parsed_logs,
+        tickets=ticket_svc.recent_tickets(db),
     )
 
 
@@ -127,6 +129,81 @@ def add_row():
     db.commit()
     letter = next(letter for no, letter in chart if no == next_no)
     flash(f"{piece['name']} 第 {next_no} 行（字母 {letter}）已登记：{color}", "ok")
+    return redirect(url_for("main.index"))
+
+
+def _split_colors(raw):
+    """把补填输入拆成有序线色列表（不去重：相邻行本就可能同色）。"""
+    tokens = [t.strip() for t in raw.replace("，", ",").replace("、", ",")
+              .replace("　", ",").replace(" ", ",").replace("\n", ",")
+              .split(",")]
+    return [t for t in tokens if t]
+
+
+@bp.route("/tickets", methods=["POST"])
+def new_ticket():
+    """领记工单：按当前进度快照两片待织行，转去打印页。"""
+    db = get_db()
+    code = ticket_svc.issue_ticket(db)
+    db.commit()
+    flash(f"记工单 {code} 已开立：打印后带到工位，回来后凭单号补记。", "ok")
+    return redirect(url_for("main.show_ticket", code=code))
+
+
+@bp.route("/tickets/<code>")
+def show_ticket(code):
+    """记工单打印页：单号 + 各片起始行与待织行号/字母，留空手写线色。"""
+    db = get_db()
+    ticket = ticket_svc.load_ticket(db, code)
+    if ticket is None:
+        flash(f"记工单 {code} 不存在。", "error")
+        return redirect(url_for("main.index"))
+    piece_states = []
+    for tp in ticket["pieces"]:
+        if ticket["status"] != "open":
+            piece_states.append("作废")
+        elif ticket_svc.current_rip_mark(db, tp["piece_id"]) > tp["rip_mark"]:
+            piece_states.append("须重领")
+        else:
+            piece_states.append("有效")
+    return render_template("ticket.html", ticket=ticket,
+                           piece_states=piece_states,
+                           chart=load_chart(db))
+
+
+@bp.route("/tickets/fill", methods=["POST"])
+def fill_ticket():
+    """凭单补记：逐片核对入账，一片退回不影响另一片。"""
+    db = get_db()
+    code = request.form.get("code", "").strip()
+    if not code:
+        flash("请填写记工单号。", "error")
+        return redirect(url_for("main.index"))
+    fills = {}
+    for key, raw in request.form.items():
+        if not key.startswith("colors_"):
+            continue
+        try:
+            piece_id = int(key[len("colors_"):])
+        except ValueError:
+            continue
+        colors = _split_colors(raw)
+        if colors:
+            fills[piece_id] = colors
+    if not fills:
+        flash("至少为一只袖片填写实织线色。", "error")
+        return redirect(url_for("main.index"))
+
+    fatal, results = ticket_svc.fill_ticket(db, code, fills)
+    if fatal:
+        flash(fatal, "error")
+        return redirect(url_for("main.index"))
+    db.commit()
+    for name, ok, msg in results:
+        if ok is None:
+            flash(f"{name}：{msg}", "warn")
+        else:
+            flash(f"{name}：{msg}", "ok" if ok else "error")
     return redirect(url_for("main.index"))
 
 
@@ -250,12 +327,14 @@ def confirm_rip():
 def reset():
     from .seed import seed_db
     db = get_db()
+    # 重置后旧记工单整单作废（保留快照备查，不再接受补记）。
+    db.execute("UPDATE tickets SET status='void' WHERE status='open'")
     for table in ("rip_logs", "adoption_logs", "schemes", "rows",
                   "palette", "pieces", "chart"):
         db.execute(f"DELETE FROM {table}")
     seed_db(db)
     db.commit()
-    flash("已重置为网页样例数据。", "ok")
+    flash("已重置为网页样例数据；此前开立的记工单全部作废。", "ok")
     return redirect(url_for("main.index"))
 
 

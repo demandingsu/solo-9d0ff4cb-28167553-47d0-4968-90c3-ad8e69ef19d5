@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>记工单 {{ ticket.code }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="ticket-page">
+<header>
+  <h1>织片记工单</h1>
+  <p class="sub">单号 <b class="ticket-code">{{ ticket.code }}</b> ・ 开立时间 {{ ticket.created_at }} ・
+    {% if ticket.status == 'open' %}<span class="good">有效</span>{% else %}<span class="bad">已作废</span>{% endif %}
+  </p>
+</header>
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+  <section class="flashes no-print">
+    {% for category, message in messages %}
+      <div class="flash flash-{{ category }}">{{ message }}</div>
+    {% endfor %}
+  </section>
+  {% endif %}
+{% endwith %}
+
+<section class="grid">
+  <div class="card">
+    <h2>字母图（两片共用）</h2>
+    <table class="chart">
+      <tr><th>行号</th>{% for no, letter in chart %}<th>{{ no }}</th>{% endfor %}</tr>
+      <tr><td>字母</td>{% for no, letter in chart %}<td>{{ letter }}</td>{% endfor %}</tr>
+    </table>
+  </div>
+</section>
+
+<section class="grid">
+  {% for tp in ticket.pieces %}
+  <div class="card">
+    <h2>{{ tp.piece_name }} ・ 从第 {{ tp.start_row }} 行起织</h2>
+    {% set state = piece_states[loop.index0] %}
+    <p class="ticket-state">
+      {% if state == '有效' %}<span class="good">本单对该片有效</span>
+      {% elif state == '须重领' %}<span class="bad">该片领单后已确认拆线，本单对该片失效，须重新领单</span>
+      {% else %}<span class="bad">本单已作废，请重新领单</span>{% endif %}
+    </p>
+    {% if tp.rows %}
+    <table class="rows">
+      <tr><th>行号</th><th>字母</th><th>实织线色（手写）</th></tr>
+      {% for r in tp.rows %}
+      <tr><td>{{ r.row_no }}</td><td>{{ r.letter }}</td><td class="write-in">&nbsp;</td></tr>
+      {% endfor %}
+    </table>
+    {% else %}
+    <p class="empty">该片已织完整张字母图，无待织行。</p>
+    {% endif %}
+  </div>
+  {% endfor %}
+</section>
+
+<section class="grid">
+  <div class="card">
+    <h2>补记说明</h2>
+    <ol class="hint-list">
+      <li>回来后凭单号 <b>{{ ticket.code }}</b> 在首页「凭单补记」入账，从各片起始行连续填写实织线色。</li>
+      <li>已登记且同色的行自动跳过；接得上的新行一次记齐；提交中断可用原单重交，实织行只记一次。</li>
+      <li>线色冲突或跳行：整片退回并说明原因，另一片照常入账。</li>
+      <li>领单后哪片确认拆过线，哪片须重新领单，哪怕织回了原色。</li>
+    </ol>
+    <div class="actions no-print">
+      <button type="button" class="primary" onclick="window.print()">打印本单</button>
+      <a class="ghost-link" href="{{ url_for('main.index') }}">返回首页</a>
+    </div>
+  </div>
+</section>
+</body>
+</html>

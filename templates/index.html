@@ -81,6 +81,54 @@
 </section>
 
 <section class="grid">
+  <div class="card">
+    <h2>记工单（工位无电脑：先打印，回来补记）</h2>
+    <p class="hint">
+      领单后打印带到工位，单上有单号和左右袖接下来要织的行号、字母；
+      回来后凭单号从各片起始行连续补填实织线色。已登记且同色的行自动跳过，
+      接得上的新行一次记齐；线色冲突或跳行整片退回并说明原因，另一片照常；
+      领单后拆过线的片须重新领单。
+    </p>
+    <form method="post" action="{{ url_for('main.new_ticket') }}" class="inline-form">
+      <button type="submit" class="primary">按当前进度领记工单（去打印）</button>
+    </form>
+
+    <h2>凭单补记实织线色</h2>
+    <form method="post" action="{{ url_for('main.fill_ticket') }}">
+      <div class="inline-form">
+        <span>单号：</span>
+        <input type="text" name="code" placeholder="如 D00001" required>
+      </div>
+      {% for piece in pieces %}
+      <div class="inline-form">
+        <span>{{ piece.name }}：</span>
+        <input type="text" name="colors_{{ piece.id }}"
+               placeholder="按单上起始行连续填，逗号/空格分隔；本次不补留空">
+      </div>
+      {% endfor %}
+      <div class="inline-form">
+        <button type="submit" class="adopt">补记入账</button>
+      </div>
+    </form>
+
+    <h2>最近记工单</h2>
+    {% if tickets %}
+    <table class="rows">
+      <tr><th>单号</th><th>开立时间</th><th>状态</th><th></th></tr>
+      {% for t in tickets %}
+      <tr>
+        <td>{{ t.code }}</td>
+        <td>{{ t.created_at }}</td>
+        <td>{% if t.status == 'open' %}<span class="good">有效</span>{% else %}<span class="bad">已作废</span>{% endif %}</td>
+        <td><a href="{{ url_for('main.show_ticket', code=t.code) }}">查看/打印</a></td>
+      </tr>
+      {% endfor %}
+    </table>
+    {% else %}<p class="empty">还没有记工单。</p>{% endif %}
+  </div>
+</section>
+
+<section class="grid">
   {% for piece in pieces %}
   <div class="card">
     <h2>{{ piece.name }} · 实织进度</h2>
